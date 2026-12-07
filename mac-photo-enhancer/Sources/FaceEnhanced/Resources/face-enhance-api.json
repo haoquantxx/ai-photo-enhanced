@@ -1,0 +1,14 @@
+{
+  "1": { "class_type": "UNETLoader", "inputs": { "unet_name": "flux1-dev.safetensors", "weight_dtype": "default" } },
+  "2": { "class_type": "DualCLIPLoader", "inputs": { "clip_name1": "clip_l.safetensors", "clip_name2": "t5xxl_fp16.safetensors", "type": "flux", "device": "default" } },
+  "3": { "class_type": "VAELoader", "inputs": { "vae_name": "ae.safetensors" } },
+  "4": { "class_type": "LoraLoader", "inputs": { "model": ["1", 0], "clip": ["2", 0], "lora_name": "YOUR_FACE_LORA.safetensors", "strength_model": 0.7, "strength_clip": 0.7 } },
+  "5": { "class_type": "CLIPTextEncode", "inputs": { "text": "YOUR_TRIGGER_TOKEN person, natural photographic portrait, preserve identity", "clip": ["4", 1] } },
+  "6": { "class_type": "CLIPTextEncode", "inputs": { "text": "", "clip": ["4", 1] } },
+  "7": { "class_type": "FluxGuidance", "inputs": { "conditioning": ["5", 0], "guidance": 3.5 } },
+  "8": { "class_type": "LoadImage", "inputs": { "image": "replace-at-runtime.png" } },
+  "9": { "class_type": "VAEEncode", "inputs": { "pixels": ["8", 0], "vae": ["3", 0] } },
+  "10": { "class_type": "KSampler", "inputs": { "seed": 123456789, "steps": 20, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 0.28, "model": ["4", 0], "positive": ["7", 0], "negative": ["6", 0], "latent_image": ["9", 0] } },
+  "11": { "class_type": "VAEDecode", "inputs": { "samples": ["10", 0], "vae": ["3", 0] } },
+  "12": { "class_type": "SaveImage", "inputs": { "filename_prefix": "FaceEnhanced", "images": ["11", 0] } }
+}

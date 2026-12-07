@@ -1,0 +1,5 @@
+.build/
+.swiftpm/
+FaceEnhanced.app/
+FaceEnhanced-macOS.zip
+*.xcuserstate
