@@ -51,7 +51,7 @@ describe("pages", () => {
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.match(html, /Better light\. Still you\./);
-    assert.match(html, /Add about 15 good photos of you, and this Mac app fixes the lighting on ones that didn't turn out\./);
+    assert.match(html, /Add about 15 good photos of you, and this Mac app will fix the lighting on ones that didn't turn out\./);
     assert.match(html, /Join the waitlist/);
     assert.match(html, /\/signup\?product=ai-photo-enhanced&amp;intent=waitlist/);
     assert.match(html, /Sign in/);
@@ -71,6 +71,30 @@ describe("pages", () => {
     assert.doesNotMatch(html, />Ready</);
     assert.match(html, /href="\/privacy"/);
     assert.match(html, /href="\/terms"/);
+  });
+
+  it("uses future tense for product claims on served pages", async () => {
+    const paths = ["/", "/signup", "/signin", "/contact", "/privacy", "/terms", "/check-email"];
+    const banned = [
+      "this Mac app fixes the lighting",
+      "The app uses them during this session",
+      "The app uses about 15 good photos",
+      "The app works from your own photos",
+      "Original and Enhanced can be switched",
+      "Switch between them, so you decide",
+      "Runs fully on your Mac",
+    ];
+    for (const path of paths) {
+      const html = await (await fetch(`${BASE}${path}`)).text();
+      for (const phrase of banned) {
+        assert.doesNotMatch(html, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `${path} still has "${phrase}"`);
+      }
+    }
+    const home = await (await fetch(`${BASE}/`)).text();
+    assert.match(home, /this Mac app will fix the lighting/);
+    assert.match(home, /You'll be able to switch between Original and Enhanced/);
+    assert.match(home, /The face profile lasts only for this session/);
+    assert.match(home, /Mac app in development/);
   });
 
   it("renders sign-in, sign-up, privacy, terms, and contact", async () => {

@@ -467,7 +467,9 @@ const server = createServer(async (req, res) => {
         return;
       }
       try {
-        const redirectTo = `${config.appBaseUrl || `http://${req.headers.host}`}/auth/confirm`;
+        const intent = String(payload.intent || "");
+        const confirmPath = intent === "waitlist" ? "/auth/confirm?intent=waitlist" : "/auth/confirm";
+        const redirectTo = `${config.appBaseUrl || `http://${req.headers.host}`}${confirmPath}`;
         const { response, body } = await supabaseFetch(
           `/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTo)}`,
           {
@@ -494,7 +496,6 @@ const server = createServer(async (req, res) => {
         }
         const access = body?.access_token || "";
         const userId = body?.user?.id || "";
-        const intent = String(payload.intent || "");
         let waitlist = null;
         const cookies = [];
         if (access) {
@@ -661,13 +662,18 @@ const server = createServer(async (req, res) => {
           redirect(res, "/reset-password", cookies);
           return;
         }
-        const userId = body?.user?.id || body?.user?.email || "";
-        try {
-          await joinWaitlistAsUser(body.access_token, userId);
-        } catch {
-          // Confirmed page will show the honest waitlist-not-open state.
+        const intent = String(url.searchParams.get("intent") || "");
+        if (intent === "waitlist") {
+          const userId = body?.user?.id || body?.user?.email || "";
+          try {
+            await joinWaitlistAsUser(body.access_token, userId);
+          } catch {
+            // Confirmed page will show the honest waitlist-not-open state.
+          }
+          redirect(res, "/waitlist/confirmed", cookies);
+          return;
         }
-        redirect(res, "/waitlist/confirmed", cookies);
+        redirect(res, "/account", cookies);
       } catch {
         await serveHtml(req, res, join(PUBLIC, "auth-confirm.html"), 400);
       }

@@ -21,7 +21,10 @@ const deleteCalls = [];
 const usersByToken = {
   "user-token": { email: "pat@example.com", id: "user-1" },
   "user-token-2": { email: "sam@example.com", id: "user-2" },
+  "user-token-3": { email: "lee@example.com", id: "user-3" },
+  "user-token-4": { email: "rio@example.com", id: "user-4" },
 };
+const signupUrls = [];
 
 function listen(server, port) {
   return new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
@@ -101,6 +104,7 @@ before(async () => {
       return;
     }
     if (req.url?.startsWith("/auth/v1/signup")) {
+      signupUrls.push(req.url);
       signupCalls.push(JSON.parse(body || "{}"));
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
@@ -112,11 +116,16 @@ before(async () => {
     if (req.url === "/auth/v1/verify") {
       const payload = JSON.parse(body || "{}");
       verifyCalls.push(payload);
-      if (payload.token_hash === "good-hash") {
+      if (payload.token_hash === "good-hash" || payload.token_hash === "plain-hash" || payload.token_hash === "waitlist-hash") {
+        const access = payload.token_hash === "plain-hash"
+          ? "user-token-3"
+          : payload.token_hash === "waitlist-hash"
+            ? "user-token-4"
+            : "user-token";
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
-          access_token: "user-token",
-          user: usersByToken["user-token"],
+          access_token: access,
+          user: usersByToken[access],
         }));
         return;
       }
@@ -272,6 +281,26 @@ describe("signup and confirm", () => {
     assert.equal(signupCalls.length, before);
   });
 
+  it("carries waitlist intent through the signup confirm redirect", async () => {
+    const csrf = await csrfPair();
+    const response = await fetch(`${BASE}/signup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        "x-csrf-token": csrf.token,
+        cookie: csrf.cookie,
+      },
+      body: JSON.stringify({
+        email: "plain@example.com",
+        password: "password12",
+        ageConfirmed: true,
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(signupUrls.at(-1), /intent/);
+  });
+
   it("signs up through the server when age, Origin, and CSRF are present", async () => {
     const csrf = await csrfPair();
     const response = await fetch(`${BASE}/signup`, {
@@ -294,6 +323,7 @@ describe("signup and confirm", () => {
     assert.equal(body.ok, true);
     assert.equal(body.session, true);
     assert.equal(signupCalls.at(-1).email, "new@example.com");
+    assert.match(signupUrls.at(-1), /intent%3Dwaitlist|intent=waitlist/);
   });
 
   it("shows an honest error when auth confirm verify fails", async () => {
@@ -305,8 +335,30 @@ describe("signup and confirm", () => {
 
     const ok = await fetch(`${BASE}/auth/confirm?token_hash=good-hash&type=signup`, { redirect: "manual" });
     assert.equal(ok.status, 302);
-    assert.equal(ok.headers.get("location"), "/waitlist/confirmed");
+    assert.equal(ok.headers.get("location"), "/account");
     assert.equal(verifyCalls.at(-1).token_hash, "good-hash");
+  });
+
+  it("joins the waitlist on confirm only when intent=waitlist is present", async () => {
+    const beforePlain = rpcCalls.length;
+    const plain = await fetch(`${BASE}/auth/confirm?token_hash=plain-hash&type=signup`, { redirect: "manual" });
+    assert.equal(plain.status, 302);
+    assert.equal(plain.headers.get("location"), "/account");
+    assert.equal(rpcCalls.length, beforePlain);
+    const plainCookie = cookieHeader(plain);
+    const plainStatus = await fetch(`${BASE}/api/waitlist-status`, { headers: { cookie: plainCookie } });
+    assert.equal((await plainStatus.json()).onList, false);
+
+    const beforeWaitlist = rpcCalls.length;
+    const waitlist = await fetch(`${BASE}/auth/confirm?token_hash=waitlist-hash&type=signup&intent=waitlist`, { redirect: "manual" });
+    assert.equal(waitlist.status, 302);
+    assert.equal(waitlist.headers.get("location"), "/waitlist/confirmed");
+    assert.equal(rpcCalls.length, beforeWaitlist + 1);
+    assert.equal(rpcCalls.at(-1).auth, "Bearer user-token-4");
+    const waitlistCookie = cookieHeader(waitlist);
+    const waitlistStatus = await fetch(`${BASE}/api/waitlist-status`, { headers: { cookie: waitlistCookie } });
+    const statusBody = await waitlistStatus.json();
+    assert.equal(statusBody.onList, true);
   });
 
   it("sends recovery confirm to the reset page", async () => {
