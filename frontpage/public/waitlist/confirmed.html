@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-product="ai-photo-enhanced" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>You're on the list · photo enhance</title>
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared.css">
+</head>
+<body class="auth-page" data-page="waitlist-confirmed">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="auth-header">
+    <div class="container auth-header-inner">
+      <a class="brand-lockup" href="/" aria-label="photo enhance home">
+        <img class="brand-lockup-img logo-light" src="/assets/brand/lockup-light.svg" alt="photo enhance">
+        <img class="brand-lockup-img logo-dark" src="/assets/brand/lockup-dark.svg" alt="">
+      </a>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
+        <a class="btn btn-ghost" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
+        <a class="btn btn-ghost" href="/"><span>Back to home</span></a>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="auth-main">
+    <section class="auth-card" aria-labelledby="wl-confirm-title">
+      <div data-wl-new>
+        <div class="status-badge-lg verified" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </div>
+        <h1 id="wl-confirm-title" class="auth-title">You're on the list.</h1>
+        <p class="auth-sub waitlist-email" data-waitlist-email></p>
+        <div class="alert" data-waitlist-status hidden></div>
+        <div class="form-stack">
+          <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>
+          <button class="btn btn-full" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
+      </div>
+      <div data-wl-already hidden>
+        <div class="status-badge-lg" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </div>
+        <h1 class="auth-title">You're already on the list.</h1>
+        <p class="auth-sub waitlist-email" data-waitlist-email></p>
+        <div class="alert" data-waitlist-status hidden></div>
+        <div class="form-stack">
+          <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>
+          <button class="btn btn-full" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
+      </div>
+      <div data-wl-closed hidden>
+        <h1 class="auth-title">You're on the list.</h1>
+        <p class="auth-sub">The waitlist isn't open yet.</p>
+        <div class="form-stack">
+          <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>
+          <button class="btn btn-full" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/js/site.js"></script>
+  <script type="module" src="/js/auth-pages.js"></script>
+</body>
+</html>
