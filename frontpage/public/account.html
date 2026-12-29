@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-product="ai-photo-enhanced" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account · photo enhance</title>
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared.css">
+</head>
+<body class="auth-page" data-page="account">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="auth-header">
+    <div class="container auth-header-inner">
+      <a class="brand-lockup" href="/" aria-label="photo enhance home">
+        <img class="brand-lockup-img logo-light" src="/assets/brand/lockup-light.svg" alt="photo enhance">
+        <img class="brand-lockup-img logo-dark" src="/assets/brand/lockup-dark.svg" alt="">
+      </a>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
+        <a class="btn btn-ghost" href="/"><span>Back to home</span></a>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="auth-main">
+    <section class="auth-card" aria-labelledby="account-title">
+      <h1 id="account-title" class="auth-title">Account</h1>
+      <p class="auth-sub waitlist-email" data-account-email></p>
+      <div class="alert alert-error" data-form-alert role="alert" hidden></div>
+      <form class="form-stack" data-delete-form novalidate>
+        <div class="field">
+          <label for="delete-confirm">Type DELETE to confirm</label>
+          <input id="delete-confirm" class="input" type="text" name="confirm" autocomplete="off" required>
+        </div>
+        <button class="btn btn-full" type="submit"><span>Delete my account</span></button>
+      </form>
+      <div class="form-stack" style="margin-top:16px;">
+        <button class="btn btn-ghost btn-full" type="button" data-sign-out><span>Sign out</span></button>
+        <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/js/site.js"></script>
+  <script type="module" src="/js/auth-pages.js"></script>
+</body>
+</html>

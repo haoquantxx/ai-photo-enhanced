@@ -1,4 +1,4 @@
-import { createAuthAdapter, joinWaitlist } from "./auth.js";
+import { createAuthAdapter } from "./auth.js";
 import { bindPasswordRules, isEmail, loadConfig, passwordMeetsRules } from "./site.js";
 
 const PRODUCT = "ai-photo-enhanced";
@@ -51,15 +51,15 @@ async function persistSession(adapter) {
 
 async function finishWaitlist(adapter) {
   await persistSession(adapter);
-  const user = await adapter.getUser();
-  const config = await loadConfig();
   try {
-    const result = await joinWaitlist({
-      product: PRODUCT,
-      email: user.email,
-      accessToken: adapter.getAccessToken(),
-      config,
+    const response = await fetch("/waitlist", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
     });
+    if (!response.ok) throw new Error("WAITLIST_NOT_OPEN");
+    const result = await response.json();
     const state = result.status === "already_on_list" ? "already-on-list" : "new";
     window.location.assign(`/waitlist/confirmed?product=${PRODUCT}&state=${state}`);
   } catch {
@@ -215,12 +215,14 @@ async function bootWaitlistPage() {
   let state = params.get("state") || "";
   if (!state) {
     try {
-      const result = await joinWaitlist({
-        product: PRODUCT,
-        email: user.email,
-        accessToken: adapter.getAccessToken(),
-        config,
+      const response = await fetch("/waitlist", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
       });
+      if (!response.ok) throw new Error("WAITLIST_NOT_OPEN");
+      const result = await response.json();
       state = result.status === "already_on_list" ? "already-on-list" : "new";
     } catch {
       state = "not-open";
@@ -237,6 +239,54 @@ async function bootWaitlistPage() {
       await fetch("/api/session", { method: "DELETE" });
       window.location.assign("/");
     });
+  });
+}
+
+async function bootAccountPage() {
+  if (document.body.getAttribute("data-page") !== "account") return;
+  const config = await loadConfig();
+  const adapter = createAuthAdapter({ config });
+  const user = await adapter.getUser();
+  if (!user) {
+    window.location.replace(`/signin?${WAITLIST_QS}`);
+    return;
+  }
+  const emailEl = $("[data-account-email]");
+  if (emailEl) emailEl.textContent = user.email;
+
+  const form = $("[data-delete-form]");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const alertEl = $("[data-form-alert]");
+    showAlert(alertEl, "");
+    const confirmValue = form.querySelector('input[name="confirm"]')?.value.trim() || "";
+    if (confirmValue !== "DELETE") {
+      showAlert(alertEl, "Type DELETE to confirm.");
+      return;
+    }
+    try {
+      const response = await fetch("/account/delete", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: "DELETE" }),
+      });
+      if (!response.ok) {
+        showAlert(alertEl, "Account deletion isn't available yet.");
+        return;
+      }
+      await adapter.signOut();
+      await fetch("/api/session", { method: "DELETE" });
+      window.location.assign("/");
+    } catch {
+      showAlert(alertEl, "Account deletion isn't available yet.");
+    }
+  });
+
+  $("[data-sign-out]")?.addEventListener("click", async () => {
+    await adapter.signOut();
+    await fetch("/api/session", { method: "DELETE" });
+    window.location.assign("/");
   });
 }
 
@@ -257,5 +307,6 @@ async function bootVerifyEmail() {
 
 bootAuthPage();
 bootWaitlistPage();
+bootAccountPage();
 bootCheckEmail();
 bootVerifyEmail();

@@ -17,12 +17,16 @@ Config comes only from the environment:
 - `SUPABASE_URL`
 - `SUPABASE_ANON_KEY`
 - `APP_BASE_URL`
+- `ACCOUNT_DELETE_URL`
+- `BILLING_ENABLED` (default `0`; billing UI stays hidden)
 
 If those values are missing, every page still loads. Sign-in and sign-up show **Sign-in isn't open yet.**
 
 ## Waitlist
 
-Waitlist CTAs go to `/signup?product=ai-photo-enhanced&intent=waitlist`. After sign-up or sign-in, the site calls the shared Supabase RPC `join_waitlist` and then shows `/waitlist/confirmed?product=ai-photo-enhanced` with new and already-on-list states. There is no `POST /api/waitlist`. If the function is not deployed, the page shows **The waitlist isn't open yet.**
+Waitlist CTAs go to `/signup?product=ai-photo-enhanced&intent=waitlist`. After sign-up or sign-in, the page sends `POST /waitlist` to this server. The server calls `join_waitlist(p_product)` with the user's access token, then the site shows `/waitlist/confirmed`. The browser never calls the RPC. If the function is not deployed, the page shows **The waitlist isn't open yet.**
+
+`/account` is signed-in only. **Delete my account** asks you to type DELETE, then `POST /account/delete` forwards to the shared back end. If that endpoint is missing, the page shows an honest error.
 
 ## Tests
 

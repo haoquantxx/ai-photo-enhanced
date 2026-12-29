@@ -9,6 +9,7 @@ const COPY = JSON.parse(await readFile(join(ROOT, "copy.json"), "utf8"));
 
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || "0.0.0.0";
+const PRODUCT = COPY.productSlug;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -33,19 +34,20 @@ const PAGE_ROUTES = {
   "/reset-password": "reset-password.html",
   "/check-email": "check-email.html",
   "/verify-email": "verify-email.html",
-  "/app": "app.html",
-  "/waitlist/confirmed": "waitlist/confirmed.html",
   "/privacy": "privacy.html",
   "/terms": "terms.html",
   "/contact": "contact.html",
 };
 
 function runtimeConfig() {
+  const billing = String(process.env.BILLING_ENABLED || "0").trim();
   return {
     supabaseUrl: String(process.env.SUPABASE_URL || "").trim(),
     supabaseAnonKey: String(process.env.SUPABASE_ANON_KEY || "").trim(),
     appBaseUrl: String(process.env.APP_BASE_URL || "").trim(),
-    product: COPY.productSlug,
+    accountDeleteUrl: String(process.env.ACCOUNT_DELETE_URL || "").trim(),
+    product: PRODUCT,
+    billingEnabled: billing === "1" || billing.toLowerCase() === "true",
     configured: Boolean(
       String(process.env.SUPABASE_URL || "").trim() &&
         String(process.env.SUPABASE_ANON_KEY || "").trim(),
@@ -73,6 +75,13 @@ function send(res, status, body, headers = {}) {
   res.end(body);
 }
 
+function sendJson(res, status, payload, headers = {}) {
+  send(res, status, JSON.stringify(payload), {
+    "Content-Type": "application/json; charset=utf-8",
+    ...headers,
+  });
+}
+
 function safePublicPath(urlPath) {
   const decoded = decodeURIComponent(urlPath.split("?")[0]);
   const cleaned = normalize(decoded).replace(/^(\.\.(\/|\\|$))+/, "");
@@ -87,6 +96,10 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function sessionToken(req) {
+  return parseCookies(req.headers.cookie).pe_session || "";
+}
+
 async function verifyAccessToken(token) {
   const config = runtimeConfig();
   if (!config.configured || !token) return null;
@@ -98,13 +111,91 @@ async function verifyAccessToken(token) {
   });
   if (!response.ok) return null;
   const body = await response.json();
-  return body?.email ? { email: body.email } : null;
+  return body?.email ? { email: body.email, id: body.id || "" } : null;
+}
+
+async function requireUser(req, res) {
+  const token = sessionToken(req);
+  if (!token) {
+    sendJson(res, 401, { error: "unauthorized" });
+    return null;
+  }
+  const user = await verifyAccessToken(token);
+  if (!user) {
+    sendJson(res, 401, { error: "unauthorized" });
+    return null;
+  }
+  return { token, user };
+}
+
+async function joinWaitlistAsUser(token) {
+  const config = runtimeConfig();
+  if (!config.configured) {
+    const error = new Error("WAITLIST_NOT_OPEN");
+    error.code = "WAITLIST_NOT_OPEN";
+    throw error;
+  }
+  const response = await fetch(`${config.supabaseUrl.replace(/\/$/, "")}/rest/v1/rpc/join_waitlist`, {
+    method: "POST",
+    headers: {
+      apikey: config.supabaseAnonKey,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_product: PRODUCT }),
+  });
+  if (!response.ok) {
+    const error = new Error("WAITLIST_NOT_OPEN");
+    error.code = "WAITLIST_NOT_OPEN";
+    throw error;
+  }
+  let status = "added";
+  const text = await response.text();
+  if (text) {
+    try {
+      const payload = JSON.parse(text);
+      if (payload?.status === "already_on_list" || payload?.status === "added") {
+        status = payload.status;
+      }
+    } catch {
+      // The shared function may return an empty body.
+    }
+  }
+  return { ok: true, status };
 }
 
 async function serveFile(res, filePath) {
   const data = await readFile(filePath);
   const type = MIME[extname(filePath)] || "application/octet-stream";
   send(res, 200, data, { "Content-Type": type, "Cache-Control": "public, max-age=300" });
+}
+
+function redirectSignedOut(res) {
+  send(res, 302, "", { Location: "/signin?product=ai-photo-enhanced&intent=waitlist" });
+}
+
+async function serveSignedInPage(req, res, filePath) {
+  const token = sessionToken(req);
+  if (!token) {
+    redirectSignedOut(res);
+    return;
+  }
+  const config = runtimeConfig();
+  if (config.configured) {
+    const user = await verifyAccessToken(token);
+    if (!user) {
+      send(res, 302, "", {
+        Location: "/signin?product=ai-photo-enhanced&intent=waitlist",
+        "Set-Cookie": "pe_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+      });
+      return;
+    }
+  }
+  if (req.method === "HEAD") {
+    send(res, 200, "", { "Content-Type": "text/html; charset=utf-8" });
+    return;
+  }
+  await serveFile(res, filePath);
 }
 
 const server = createServer(async (req, res) => {
@@ -114,25 +205,19 @@ const server = createServer(async (req, res) => {
 
     if (pathname === "/api/config" && req.method === "GET") {
       const config = runtimeConfig();
-      send(
-        res,
-        200,
-        JSON.stringify({
-          supabaseUrl: config.supabaseUrl,
-          supabaseAnonKey: config.supabaseAnonKey,
-          appBaseUrl: config.appBaseUrl,
-          product: config.product,
-          configured: config.configured,
-        }),
-        { "Content-Type": "application/json; charset=utf-8" },
-      );
+      sendJson(res, 200, {
+        supabaseUrl: config.supabaseUrl,
+        supabaseAnonKey: config.supabaseAnonKey,
+        appBaseUrl: config.appBaseUrl,
+        product: config.product,
+        configured: config.configured,
+        billingEnabled: config.billingEnabled,
+      });
       return;
     }
 
     if (pathname === "/api/copy" && req.method === "GET") {
-      send(res, 200, JSON.stringify(COPY), {
-        "Content-Type": "application/json; charset=utf-8",
-      });
+      sendJson(res, 200, COPY);
       return;
     }
 
@@ -142,56 +227,88 @@ const server = createServer(async (req, res) => {
       try {
         payload = JSON.parse(raw || "{}");
       } catch {
-        send(res, 400, JSON.stringify({ error: "invalid" }), {
-          "Content-Type": "application/json; charset=utf-8",
-        });
+        sendJson(res, 400, { error: "invalid" });
         return;
       }
       const user = await verifyAccessToken(payload.access_token);
       if (!user) {
-        send(res, 401, JSON.stringify({ error: "unauthorized" }), {
-          "Content-Type": "application/json; charset=utf-8",
-        });
+        sendJson(res, 401, { error: "unauthorized" });
         return;
       }
       const secure = String(req.headers["x-forwarded-proto"] || "").includes("https")
         ? "; Secure"
         : "";
-      send(res, 200, JSON.stringify({ email: user.email }), {
-        "Content-Type": "application/json; charset=utf-8",
+      sendJson(res, 200, { email: user.email }, {
         "Set-Cookie": `pe_session=${encodeURIComponent(payload.access_token)}; HttpOnly; SameSite=Lax; Path=/${secure}`,
       });
       return;
     }
 
     if (pathname === "/api/session" && req.method === "DELETE") {
-      send(res, 200, JSON.stringify({ ok: true }), {
-        "Content-Type": "application/json; charset=utf-8",
+      sendJson(res, 200, { ok: true }, {
         "Set-Cookie": "pe_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
       });
       return;
     }
 
-    if (pathname === "/app" && (req.method === "GET" || req.method === "HEAD")) {
-      const cookies = parseCookies(req.headers.cookie);
-      const token = cookies.pe_session || "";
-      const config = runtimeConfig();
-      if (!token) {
-        send(res, 302, "", { Location: "/signin?product=ai-photo-enhanced&intent=waitlist" });
+    if (pathname === "/waitlist" && req.method === "POST") {
+      const auth = await requireUser(req, res);
+      if (!auth) return;
+      try {
+        const result = await joinWaitlistAsUser(auth.token);
+        sendJson(res, 200, result);
+      } catch {
+        sendJson(res, 503, { error: "WAITLIST_NOT_OPEN" });
+      }
+      return;
+    }
+
+    if (pathname === "/account/delete" && req.method === "POST") {
+      const auth = await requireUser(req, res);
+      if (!auth) return;
+      const raw = await readBody(req);
+      let payload = {};
+      try {
+        payload = JSON.parse(raw || "{}");
+      } catch {
+        sendJson(res, 400, { error: "invalid" });
         return;
       }
-      if (config.configured) {
-        const user = await verifyAccessToken(token);
-        if (!user) {
-          send(res, 302, "", {
-            Location: "/signin?product=ai-photo-enhanced&intent=waitlist",
-            "Set-Cookie": "pe_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
-          });
+      if (String(payload.confirm || "") !== "DELETE") {
+        sendJson(res, 400, { error: "confirm_required" });
+        return;
+      }
+      const config = runtimeConfig();
+      if (!config.accountDeleteUrl) {
+        sendJson(res, 503, { error: "ACCOUNT_DELETE_UNAVAILABLE" });
+        return;
+      }
+      try {
+        const upstream = await fetch(config.accountDeleteUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${auth.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ confirm: "DELETE" }),
+        });
+        if (!upstream.ok) {
+          sendJson(res, 503, { error: "ACCOUNT_DELETE_UNAVAILABLE" });
           return;
         }
+        sendJson(res, 200, { ok: true }, {
+          "Set-Cookie": "pe_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+        });
+      } catch {
+        sendJson(res, 503, { error: "ACCOUNT_DELETE_UNAVAILABLE" });
       }
-      if (req.method === "HEAD") {
-        send(res, 200, "", { "Content-Type": "text/html; charset=utf-8" });
+      return;
+    }
+
+    if (pathname === "/app" && (req.method === "GET" || req.method === "HEAD")) {
+      const token = sessionToken(req);
+      if (!token) {
+        redirectSignedOut(res);
         return;
       }
       send(res, 302, "", { Location: "/waitlist/confirmed?product=ai-photo-enhanced" });
@@ -199,17 +316,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (pathname === "/waitlist/confirmed" && (req.method === "GET" || req.method === "HEAD")) {
-      const cookies = parseCookies(req.headers.cookie);
-      const token = cookies.pe_session || "";
-      if (!token) {
-        send(res, 302, "", { Location: "/signin?product=ai-photo-enhanced&intent=waitlist" });
-        return;
-      }
-      if (req.method === "HEAD") {
-        send(res, 200, "", { "Content-Type": "text/html; charset=utf-8" });
-        return;
-      }
-      await serveFile(res, join(PUBLIC, "waitlist/confirmed.html"));
+      await serveSignedInPage(req, res, join(PUBLIC, "waitlist/confirmed.html"));
+      return;
+    }
+
+    if (pathname === "/account" && (req.method === "GET" || req.method === "HEAD")) {
+      await serveSignedInPage(req, res, join(PUBLIC, "account.html"));
       return;
     }
 
@@ -244,7 +356,7 @@ const server = createServer(async (req, res) => {
     }
 
     send(res, 404, "Not found", { "Content-Type": "text/plain; charset=utf-8" });
-  } catch (error) {
+  } catch {
     send(res, 500, "Server error", { "Content-Type": "text/plain; charset=utf-8" });
   }
 });
@@ -256,4 +368,4 @@ if (isMain) {
   });
 }
 
-export { server, runtimeConfig };
+export { server, runtimeConfig, joinWaitlistAsUser };

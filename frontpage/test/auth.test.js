@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createAuthAdapter, joinWaitlist } from "../public/js/auth.js";
+import { createAuthAdapter } from "../public/js/auth.js";
 
 function memoryStore() {
   const data = new Map();
@@ -99,43 +99,9 @@ describe("auth adapter", () => {
     await adapter.signOut();
     assert.equal(await adapter.getUser(), null);
   });
-});
 
-describe("joinWaitlist", () => {
-  it("posts to join_waitlist with the signed-in token", async () => {
-    let seen;
-    const result = await joinWaitlist({
-      product: "ai-photo-enhanced",
-      email: "pat@example.com",
-      accessToken: "user-token",
-      config: { supabaseUrl: "https://example.supabase.co", supabaseAnonKey: "anon" },
-      fetchImpl: async (url, init) => {
-        seen = { url, init };
-        return jsonResponse(200, null);
-      },
-    });
-    assert.equal(result.ok, true);
-    assert.equal(result.status, "added");
-    assert.equal(seen.url, "https://example.supabase.co/rest/v1/rpc/join_waitlist");
-    assert.equal(seen.init.headers.Authorization, "Bearer user-token");
-    assert.deepEqual(JSON.parse(seen.init.body), {
-      p_email: "pat@example.com",
-      p_product: "ai-photo-enhanced",
-      p_consent: true,
-    });
-  });
-
-  it("does not fake success when the function is missing", async () => {
-    await assert.rejects(
-      () =>
-        joinWaitlist({
-          product: "ai-photo-enhanced",
-          email: "pat@example.com",
-          accessToken: "user-token",
-          config: { supabaseUrl: "https://example.supabase.co", supabaseAnonKey: "anon" },
-          fetchImpl: async () => jsonResponse(404, { message: "not found" }),
-        }),
-      { code: "WAITLIST_NOT_OPEN" },
-    );
+  it("does not expose a browser joinWaitlist helper", async () => {
+    const mod = await import("../public/js/auth.js");
+    assert.equal(mod.joinWaitlist, undefined);
   });
 });

@@ -32,7 +32,7 @@ document.addEventListener("click", (event) => {
       const showing = input.type === "text";
       input.type = showing ? "password" : "text";
       pwToggle.setAttribute("aria-pressed", showing ? "false" : "true");
-      pwToggle.textContent = showing ? "Show" : "Hide";
+      pwToggle.innerHTML = showing ? "<span>Show</span>" : "<span>Hide</span>";
     }
   }
 });
