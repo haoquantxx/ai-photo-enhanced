@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Workspace — Photo Enhanced</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M7 6.5h8.5A2.5 2.5 0 0 1 18 9v8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="5" y="8.5" width="10.5" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+      </span>
+      <span>photo enhanced</span>
+    </a>
+    <div class="top-actions">
+      <span class="status-pill" id="plan-status-pill">Plan: Free</span>
+      <button class="primary-btn" id="upgrade-pro-btn" type="button">Upgrade Pro</button>
+      <button class="secondary-btn" id="open-bug-modal" type="button">Report Bug</button>
+      <a class="secondary-btn" href="/downloads/FaceEnhanced-macOS.zip" download>Mac App</a>
+      <button class="secondary-btn" id="logout-btn" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main class="workspace wrap">
+    <aside class="panel">
+      <p class="eyebrow">Your workspace</p>
+      <h1>Photo studio</h1>
+      <p class="muted">Upload a photo to enqueue a background ComfyUI job processed by <code>src/worker.js</code>.</p>
+      <p><strong id="account-email">Loading account…</strong></p>
+      <p class="muted">Need the native desktop workflow? <a href="/downloads/FaceEnhanced-macOS.zip" download>Download FaceEnhanced for Mac</a>.</p>
+    </aside>
+
+    <section class="panel">
+      <p class="eyebrow">New background edit</p>
+      <h2>Choose a photo</h2>
+      <form id="edit-form">
+        <label class="drop" for="photo">
+          <strong id="file-label">Drop a photo here, or click to browse</strong>
+          <span class="muted">JPEG, PNG, or WebP · up to 20 MB</span>
+          <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+          <img id="photo-preview" alt="Selected photo preview" hidden>
+        </label>
+        <label class="field">
+          Describe the edit
+          <textarea name="prompt" rows="3" maxlength="1000" required placeholder="Gently lift shadows and sharpen portrait details naturally."></textarea>
+        </label>
+        <button class="primary-btn" type="submit">Queue ComfyUI Job →</button>
+        <p class="muted" id="form-message" role="status" aria-live="polite"></p>
+      </form>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:28px;">
+        <h2>Recent jobs</h2>
+        <button class="secondary-btn" id="refresh-jobs" type="button">Refresh ↻</button>
+      </div>
+      <div class="jobs" id="jobs-list">
+        <p class="muted">Loading recent jobs…</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="bug-dialog" aria-labelledby="bug-title">
+    <form id="bug-form">
+      <h2 id="bug-title">Report a bug</h2>
+      <p class="muted">Describe what broke and we'll log it to our Supabase database.</p>
+      <label>Title<input id="bug-subject" required maxlength="140" placeholder="Short summary"></label>
+      <label>Details<textarea id="bug-description" rows="4" required maxlength="4000" placeholder="Steps to reproduce..."></textarea></label>
+      <p id="bug-status" role="status" aria-live="polite"></p>
+      <div class="confirm-actions">
+        <button type="button" class="secondary-btn" id="bug-cancel">Cancel</button>
+        <button type="submit" class="primary-btn">Send bug report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="support-widget" id="support-widget">
+    <button class="support-fab" id="support-chat-toggle" type="button" aria-expanded="false" aria-controls="support-chat-panel">Support Chat</button>
+    <section class="support-panel" id="support-chat-panel" hidden aria-label="AI Support Chat">
+      <header class="support-head">
+        <strong>Photo Enhanced Support</strong>
+        <button type="button" class="secondary-btn" id="support-chat-close" aria-label="Close">✕</button>
+      </header>
+      <div class="support-messages" id="support-messages">
+        <p class="support-msg bot">Hi! Ask me about ComfyUI workflow setup, FaceEnhanced on Mac, or billing.</p>
+      </div>
+      <form class="support-form" id="support-chat-form">
+        <input id="support-chat-input" maxlength="2000" placeholder="Ask a question..." required>
+        <button type="submit" class="primary-btn">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="/js/dashboard.js" defer></script>
+</body>
+</html>

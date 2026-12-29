@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Account — Photo Enhanced</title>
+  <link rel="stylesheet" href="/css/auth.css">
+</head>
+<body class="auth-page">
+  <main class="auth-shell">
+    <section class="auth-card">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M7 6.5h8.5A2.5 2.5 0 0 1 18 9v8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="5" y="8.5" width="10.5" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        </span>
+        <span>photo enhanced</span>
+      </a>
+      <h1 id="auth-title">Sign in to Photo Enhanced</h1>
+      <form id="auth-form">
+        <label>Email<input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+        <p id="auth-message" role="status" aria-live="polite"></p>
+        <button class="primary-btn" id="auth-submit" type="submit">Sign in</button>
+      </form>
+      <p><button type="button" class="text-link" id="auth-toggle">Need an account? Sign up</button></p>
+    </section>
+  </main>
+  <script src="/js/auth-ui.js" defer></script>
+</body>
+</html>
