@@ -82,7 +82,6 @@ describe("pages", () => {
       "The app works from your own photos",
       "Original and Enhanced can be switched",
       "Switch between them, so you decide",
-      "Runs fully on your Mac",
     ];
     for (const path of paths) {
       const html = await (await fetch(`${BASE}${path}`)).text();
@@ -92,9 +91,13 @@ describe("pages", () => {
     }
     const home = await (await fetch(`${BASE}/`)).text();
     assert.match(home, /this Mac app will fix the lighting/);
-    assert.match(home, /You'll be able to switch between Original and Enhanced/);
-    assert.match(home, /The face profile lasts only for this session/);
+    assert.match(home, /You'll add about 15 good photos of yourself, and it will build a profile of your face for that session/);
+    assert.match(home, /The app will build a profile of your face for that session/);
+    assert.match(home, /The face profile will last only for your session/);
+    assert.match(home, /You'll be able to view the original and result side by side, so you decide/);
+    assert.match(home, /Add about 15 good photos to build a profile of your face for that session, then fix the lighting on bad photos/);
     assert.match(home, /Mac app in development/);
+    assert.doesNotMatch(home, /\bonce\b|\bsaved\b|\bstored\b|\breuse\b|skin texture/i);
   });
 
   it("renders sign-in, sign-up, privacy, terms, and contact", async () => {
