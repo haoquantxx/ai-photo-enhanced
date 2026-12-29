@@ -1,12 +1,6 @@
-const STORAGE_KEY = "photo-enhance-auth";
-
 function readConfig(config) {
-  const supabaseUrl = String(config?.supabaseUrl || "").replace(/\/$/, "");
-  const supabaseAnonKey = String(config?.supabaseAnonKey || "");
   return {
-    supabaseUrl,
-    supabaseAnonKey,
-    configured: Boolean(supabaseUrl && supabaseAnonKey),
+    configured: Boolean(config?.configured),
   };
 }
 
@@ -28,46 +22,34 @@ function memoryStore() {
 export function createAuthAdapter(options = {}) {
   const config = readConfig(options.config || {});
   const fetchImpl = options.fetchImpl || globalThis.fetch.bind(globalThis);
-  const storage = options.storage || globalThis.localStorage || memoryStore();
+  const storage = options.storage || globalThis.sessionStorage || memoryStore();
   const listeners = new Set();
+  const USER_KEY = "photo-enhance-user";
 
   function emit() {
     const user = getStoredUser();
     for (const cb of listeners) cb(user);
   }
 
-  function getStoredSession() {
+  function getStoredUser() {
     try {
-      const raw = storage.getItem(STORAGE_KEY);
+      const raw = storage.getItem(USER_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   }
 
-  function getStoredUser() {
-    const session = getStoredSession();
-    const email = session?.user?.email;
-    return email ? { email } : null;
-  }
-
-  function saveSession(payload) {
-    const access = payload?.access_token;
-    const refresh = payload?.refresh_token;
-    const email = payload?.user?.email || payload?.email;
-    if (!access || !email) {
-      storage.removeItem(STORAGE_KEY);
+  function saveUser(user) {
+    if (!user?.email) {
+      storage.removeItem(USER_KEY);
       emit();
       return null;
     }
-    const session = {
-      access_token: access,
-      refresh_token: refresh || "",
-      user: { email },
-    };
-    storage.setItem(STORAGE_KEY, JSON.stringify(session));
+    const next = { email: user.email };
+    storage.setItem(USER_KEY, JSON.stringify(next));
     emit();
-    return session;
+    return next;
   }
 
   function notConfigured() {
@@ -76,14 +58,24 @@ export function createAuthAdapter(options = {}) {
     return error;
   }
 
-  async function authFetch(path, init = {}) {
-    if (!config.configured) throw notConfigured();
+  async function csrfToken() {
+    if (options.csrfToken) return options.csrfToken;
+    const meta = globalThis.document?.querySelector('meta[name="csrf-token"]');
+    if (meta?.content) return meta.content;
+    const response = await fetchImpl("/api/csrf", { credentials: "same-origin" });
+    const body = await response.json();
+    return body.csrfToken || "";
+  }
+
+  async function localFetch(path, init = {}) {
+    const token = await csrfToken();
     const headers = {
-      apikey: config.supabaseAnonKey,
       "Content-Type": "application/json",
+      "x-csrf-token": token,
       ...(init.headers || {}),
     };
-    const response = await fetchImpl(`${config.supabaseUrl}${path}`, {
+    const response = await fetchImpl(path, {
+      credentials: "same-origin",
       ...init,
       headers,
     });
@@ -99,93 +91,70 @@ export function createAuthAdapter(options = {}) {
     return { response, body };
   }
 
-  async function signUp({ email, password }) {
-    const { response, body } = await authFetch("/auth/v1/signup", {
+  function throwFrom(body, fallback) {
+    const error = new Error(body?.error || fallback);
+    error.code = body?.error || fallback;
+    throw error;
+  }
+
+  async function signUp({ email, password, ageConfirmed, intent }) {
+    if (!config.configured) throw notConfigured();
+    const { response, body } = await localFetch("/signup", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ageConfirmed: ageConfirmed === true, intent: intent || "" }),
     });
-    if (response.status === 429) {
-      const error = new Error("RATE_LIMITED");
-      error.code = "RATE_LIMITED";
-      throw error;
-    }
-    if (!response.ok) {
-      const message = String(body?.msg || body?.error_description || body?.message || "");
-      if (/already|registered|exists/i.test(message) || response.status === 422) {
-        const error = new Error("ACCOUNT_EXISTS");
-        error.code = "ACCOUNT_EXISTS";
-        throw error;
-      }
-      if (/password/i.test(message)) {
-        const error = new Error("WEAK_PASSWORD");
-        error.code = "WEAK_PASSWORD";
-        throw error;
-      }
-      const error = new Error("SIGNUP_FAILED");
-      error.code = "SIGNUP_FAILED";
-      throw error;
-    }
-    if (body?.access_token) saveSession(body);
+    if (response.status === 429) throwFrom({ error: "RATE_LIMITED" }, "RATE_LIMITED");
+    if (response.status === 403) throwFrom({ error: "FORBIDDEN" }, "FORBIDDEN");
+    if (!response.ok) throwFrom(body, "SIGNUP_FAILED");
+    if (body?.session) saveUser({ email: body.email || email });
     return {
-      email: body?.user?.email || email,
-      needsVerification: !body?.access_token,
-      session: Boolean(body?.access_token),
+      email: body?.email || email,
+      needsVerification: Boolean(body?.needsVerification),
+      session: Boolean(body?.session),
+      waitlist: body?.waitlist || null,
     };
   }
 
   async function signIn({ email, password }) {
-    const { response, body } = await authFetch("/auth/v1/token?grant_type=password", {
+    if (!config.configured) throw notConfigured();
+    const { response, body } = await localFetch("/signin", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
-    if (response.status === 429) {
-      const error = new Error("RATE_LIMITED");
-      error.code = "RATE_LIMITED";
-      throw error;
-    }
-    if (!response.ok) {
-      const error = new Error("INVALID_CREDENTIALS");
-      error.code = "INVALID_CREDENTIALS";
-      throw error;
-    }
-    saveSession(body);
-    return { email: body?.user?.email || email };
+    if (response.status === 429) throwFrom({ error: "RATE_LIMITED" }, "RATE_LIMITED");
+    if (!response.ok) throwFrom(body, "INVALID_CREDENTIALS");
+    saveUser({ email: body?.email || email });
+    return { email: body?.email || email };
   }
 
   async function signOut() {
-    const session = getStoredSession();
-    if (config.configured && session?.access_token) {
-      try {
-        await authFetch("/auth/v1/logout", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-      } catch {
-        // Local sign-out still proceeds.
-      }
+    try {
+      await localFetch("/api/session", { method: "DELETE", body: "{}" });
+    } catch {
+      // Local sign-out still proceeds.
     }
-    storage.removeItem(STORAGE_KEY);
+    storage.removeItem(USER_KEY);
+    try {
+      globalThis.localStorage?.removeItem("photo-enhance-auth");
+      globalThis.localStorage?.removeItem("pe-waitlist:ai-photo-enhanced");
+      globalThis.sessionStorage?.removeItem("pe-waitlist:ai-photo-enhanced");
+    } catch {
+      // Ignore storage access errors.
+    }
     emit();
   }
 
   async function getUser() {
-    const session = getStoredSession();
-    if (!session?.access_token) return null;
-    if (!config.configured) return getStoredUser();
     try {
-      const { response, body } = await authFetch("/auth/v1/user", {
-        method: "GET",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
+      const response = await fetchImpl("/api/session", { credentials: "same-origin" });
       if (!response.ok) {
-        storage.removeItem(STORAGE_KEY);
+        storage.removeItem(USER_KEY);
         emit();
         return null;
       }
-      const email = body?.email;
-      if (!email) return null;
-      saveSession({ ...session, user: { email } });
-      return { email };
+      const body = await response.json();
+      if (!body?.email) return null;
+      return saveUser({ email: body.email });
     } catch {
       return getStoredUser();
     }
@@ -197,41 +166,39 @@ export function createAuthAdapter(options = {}) {
   }
 
   async function requestPasswordReset(email) {
-    const redirectTo = options.redirectTo || "";
-    const { response } = await authFetch("/auth/v1/recover", {
+    if (!config.configured) throw notConfigured();
+    const { response, body } = await localFetch("/forgot-password", {
       method: "POST",
-      body: JSON.stringify({ email, redirect_to: redirectTo }),
+      body: JSON.stringify({ email }),
     });
-    if (response.status === 429) {
-      const error = new Error("RATE_LIMITED");
-      error.code = "RATE_LIMITED";
-      throw error;
-    }
+    if (response.status === 429) throwFrom({ error: "RATE_LIMITED" }, "RATE_LIMITED");
+    if (!response.ok && body?.error === "SIGN_IN_NOT_OPEN") throwFrom(body, "SIGN_IN_NOT_OPEN");
     return { ok: true };
   }
 
   async function updatePassword(password) {
-    const session = getStoredSession();
-    if (!session?.access_token) {
-      const error = new Error("TOKEN_INVALID");
-      error.code = "TOKEN_INVALID";
-      throw error;
-    }
-    const { response } = await authFetch("/auth/v1/user", {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${session.access_token}` },
+    const { response, body } = await localFetch("/reset-password", {
+      method: "POST",
       body: JSON.stringify({ password }),
     });
-    if (!response.ok) {
-      const error = new Error("TOKEN_INVALID");
-      error.code = "TOKEN_INVALID";
-      throw error;
-    }
+    if (!response.ok) throwFrom(body, "TOKEN_INVALID");
     return { ok: true };
   }
 
-  function getAccessToken() {
-    return getStoredSession()?.access_token || "";
+  async function joinWaitlist() {
+    const { response, body } = await localFetch("/waitlist", {
+      method: "POST",
+      body: "{}",
+    });
+    if (response.status === 429) throwFrom({ error: "RATE_LIMITED" }, "RATE_LIMITED");
+    if (!response.ok) throwFrom(body, "WAITLIST_NOT_OPEN");
+    return body;
+  }
+
+  async function waitlistStatus() {
+    const response = await fetchImpl("/api/waitlist-status", { credentials: "same-origin" });
+    if (!response.ok) throwFrom({ error: "unauthorized" }, "unauthorized");
+    return response.json();
   }
 
   function isConfigured() {
@@ -246,8 +213,8 @@ export function createAuthAdapter(options = {}) {
     onAuthChange,
     requestPasswordReset,
     updatePassword,
-    getAccessToken,
+    joinWaitlist,
+    waitlistStatus,
     isConfigured,
   };
 }
-

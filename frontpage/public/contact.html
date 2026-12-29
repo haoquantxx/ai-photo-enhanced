@@ -17,15 +17,21 @@
       </a>
       <div class="header-actions">
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
-        <a class="btn btn-ghost" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
-        <a class="btn btn-primary" href="/signup?product=ai-photo-enhanced&amp;intent=waitlist"><span>Join the waitlist</span></a>
+        <div class="header-auth" data-auth-guest>
+          <a class="btn btn-ghost" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
+          <a class="btn btn-primary" href="/signup?product=ai-photo-enhanced&amp;intent=waitlist"><span>Create account</span></a>
+        </div>
+        <div class="header-auth" data-auth-user hidden>
+          <a class="btn btn-ghost" href="/account"><span>Account</span></a>
+          <button class="btn btn-ghost" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
       </div>
     </div>
   </header>
   <main id="main" class="legal-page">
     <div class="container">
       <h1>Contact</h1>
-      <p>A public contact address is not listed yet. Join the waitlist to hear when photo enhance opens.</p>
+      <p>A public contact address is not listed yet. You can join the waitlist now.</p>
       <p><a class="btn btn-ghost" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
         <a class="btn btn-primary" href="/signup?product=ai-photo-enhanced&amp;intent=waitlist"><span>Join the waitlist</span></a></p>
     </div>
@@ -33,6 +39,9 @@
   <footer class="site-footer">
     <div class="container footer-bottom">
       <a href="/">photo enhance</a>
+      <a href="/contact">Contact</a>
+      <a href="/privacy">Privacy policy</a>
+      <a href="/terms">Terms of use</a>
     </div>
   </footer>
   <script type="module" src="/js/site.js"></script>

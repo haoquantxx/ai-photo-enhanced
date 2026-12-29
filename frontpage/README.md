@@ -24,9 +24,9 @@ If those values are missing, every page still loads. Sign-in and sign-up show **
 
 ## Waitlist
 
-Waitlist CTAs go to `/signup?product=ai-photo-enhanced&intent=waitlist`. After sign-up or sign-in, the page sends `POST /waitlist` to this server. The server calls `join_waitlist(p_product)` with the user's access token, then the site shows `/waitlist/confirmed`. The browser never calls the RPC. If the function is not deployed, the page shows **The waitlist isn't open yet.**
+Waitlist CTAs go to `/signup?product=ai-photo-enhanced&intent=waitlist`. Sign-up, sign-in, and waitlist writes go through this server. The browser never posts to Supabase Auth or the waitlist RPC. After a waitlist sign-up, the server calls `join_waitlist(p_product)` with the user's access token. After a waitlist sign-in, the page shows a **Join the waitlist** button. `/waitlist/confirmed` reads the server's state for that user.
 
-`/account` is signed-in only. **Delete my account** asks you to type DELETE, then `POST /account/delete` forwards to the shared back end. If that endpoint is missing, the page shows an honest error.
+State-changing POST routes require a matching Origin and a per-session CSRF token. `/account` is signed-in only. **Delete my account** asks you to type DELETE, then `POST /account/delete` forwards to the shared back end. If that endpoint is missing, the page shows an honest error. Email confirm and password reset land on `/auth/confirm`.
 
 ## Tests
 

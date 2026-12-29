@@ -38,6 +38,86 @@ document.addEventListener("click", (event) => {
 });
 
 initTheme();
+initHeaderAuth();
+initMenu();
+clearLegacyWaitlistFlags();
+
+function csrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.content || "";
+}
+
+function clearLegacyWaitlistFlags() {
+  try {
+    localStorage.removeItem("pe-waitlist:ai-photo-enhanced");
+    sessionStorage.removeItem("pe-waitlist:ai-photo-enhanced");
+    localStorage.removeItem("photo-enhance-auth");
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+async function initHeaderAuth() {
+  const guest = document.querySelectorAll("[data-auth-guest]");
+  const signedIn = document.querySelectorAll("[data-auth-user]");
+  if (!guest.length && !signedIn.length) return;
+  let user = null;
+  try {
+    const response = await fetch("/api/session", { credentials: "same-origin" });
+    if (response.ok) user = await response.json();
+  } catch {
+    user = null;
+  }
+  guest.forEach((el) => {
+    el.hidden = Boolean(user);
+  });
+  signedIn.forEach((el) => {
+    el.hidden = !user;
+  });
+  document.querySelectorAll("[data-sign-out]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await fetch("/api/session", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken() },
+        body: "{}",
+      });
+      window.location.assign("/");
+    });
+  });
+}
+
+function initMenu() {
+  const toggle = document.querySelector("[data-menu-toggle]");
+  const nav = document.getElementById(toggle?.getAttribute("aria-controls") || "");
+  if (!toggle || !nav) return;
+
+  const setOpen = (open) => {
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    nav.classList.toggle("is-open", open);
+    document.body.classList.toggle("menu-open", open);
+    if (open) {
+      const first = nav.querySelector("a");
+      first?.focus();
+    } else {
+      toggle.focus();
+    }
+  };
+
+  toggle.addEventListener("click", () => {
+    setOpen(toggle.getAttribute("aria-expanded") !== "true");
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+      setOpen(false);
+    }
+  });
+
+  nav.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", () => setOpen(false));
+  });
+}
 
 export async function loadConfig() {
   const response = await fetch("/api/config");

@@ -17,20 +17,22 @@
       </a>
       <div class="header-actions">
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
-        <a class="btn btn-ghost" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
+        <div class="header-auth" data-auth-user>
+          <a class="btn btn-ghost" href="/account"><span>Account</span></a>
+          <button class="btn btn-ghost" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
         <a class="btn btn-ghost" href="/"><span>Back to home</span></a>
       </div>
     </div>
   </header>
   <main id="main" class="auth-main">
     <section class="auth-card" aria-labelledby="wl-confirm-title">
-      <div data-wl-new>
+      <div data-wl-new hidden>
         <div class="status-badge-lg verified" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
         </div>
-        <h1 id="wl-confirm-title" class="auth-title">You're on the list.</h1>
+        <h1 id="wl-confirm-title" class="auth-title">You're on the list for photo enhance.</h1>
         <p class="auth-sub waitlist-email" data-waitlist-email></p>
-        <div class="alert" data-waitlist-status hidden></div>
         <div class="form-stack">
           <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>
           <a class="btn btn-full" href="/account"><span>Account</span></a>
@@ -43,15 +45,23 @@
         </div>
         <h1 class="auth-title">You're already on the list.</h1>
         <p class="auth-sub waitlist-email" data-waitlist-email></p>
-        <div class="alert" data-waitlist-status hidden></div>
         <div class="form-stack">
           <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>
           <a class="btn btn-full" href="/account"><span>Account</span></a>
           <button class="btn btn-full" type="button" data-sign-out><span>Sign out</span></button>
         </div>
       </div>
+      <div data-wl-join hidden>
+        <h1 class="auth-title">Join the waitlist</h1>
+        <p class="auth-sub">You're signed in. Join the waitlist when you're ready.</p>
+        <p class="auth-sub waitlist-email" data-waitlist-email></p>
+        <div class="form-stack">
+          <button class="btn btn-primary btn-full" type="button" data-join-waitlist-btn><span>Join the waitlist</span></button>
+          <a class="btn btn-full" href="/account"><span>Account</span></a>
+        </div>
+      </div>
       <div data-wl-closed hidden>
-        <h1 class="auth-title">You're on the list.</h1>
+        <h1 class="auth-title">You're on the list for photo enhance.</h1>
         <p class="auth-sub">The waitlist isn't open yet.</p>
         <div class="form-stack">
           <a class="btn btn-primary btn-full" href="/"><span>Back to photo enhance</span></a>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-product="ai-photo-enhanced" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Link not confirmed · photo enhance</title>
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared.css">
+</head>
+<body class="auth-page" data-page="auth-confirm">
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="auth-header">
+    <div class="container auth-header-inner">
+      <a class="brand-lockup" href="/" aria-label="photo enhance home">
+        <img class="brand-lockup-img logo-light" src="/assets/brand/lockup-light.svg" alt="photo enhance">
+        <img class="brand-lockup-img logo-dark" src="/assets/brand/lockup-dark.svg" alt="">
+      </a>
+      <div class="header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
+        <div class="header-auth" data-auth-guest>
+          <a class="btn btn-ghost" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
+          <a class="btn btn-ghost" href="/signup?product=ai-photo-enhanced&amp;intent=waitlist"><span>Create account</span></a>
+        </div>
+        <div class="header-auth" data-auth-user hidden>
+          <a class="btn btn-ghost" href="/account"><span>Account</span></a>
+          <button class="btn btn-ghost" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="auth-main">
+    <section class="auth-card" aria-labelledby="confirm-title">
+      <h1 id="confirm-title" class="auth-title">This link could not be confirmed</h1>
+      <p class="auth-sub">The email link is missing, expired, or already used. Request a new one if you still need to confirm your email or reset your password.</p>
+      <div class="form-stack">
+        <a class="btn btn-primary btn-full" href="/signin?product=ai-photo-enhanced&amp;intent=waitlist"><span>Sign in</span></a>
+        <a class="btn btn-full" href="/forgot-password"><span>Send reset link</span></a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/js/site.js"></script>
+</body>
+</html>

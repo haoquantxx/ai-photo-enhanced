@@ -8,14 +8,69 @@ import { dirname, join } from "node:path";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP_PORT = 4181;
 const AUTH_PORT = 4182;
+const DELETE_PORT = 4183;
 const BASE = `http://127.0.0.1:${APP_PORT}`;
 
 let app;
 let auth;
+let deleter;
 const rpcCalls = [];
+const signupCalls = [];
+const verifyCalls = [];
+const deleteCalls = [];
+const usersByToken = {
+  "user-token": { email: "pat@example.com", id: "user-1" },
+  "user-token-2": { email: "sam@example.com", id: "user-2" },
+};
 
 function listen(server, port) {
   return new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+}
+
+function cookieHeader(response) {
+  const cookies = typeof response.headers.getSetCookie === "function"
+    ? response.headers.getSetCookie()
+    : [response.headers.get("set-cookie")].filter(Boolean);
+  return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
+}
+
+function mergeCookies(...parts) {
+  const jar = new Map();
+  for (const part of parts) {
+    for (const cookie of String(part || "").split(";")) {
+      const trimmed = cookie.trim();
+      if (!trimmed) continue;
+      const idx = trimmed.indexOf("=");
+      if (idx === -1) continue;
+      jar.set(trimmed.slice(0, idx), trimmed);
+    }
+  }
+  return [...jar.values()].join("; ");
+}
+
+async function csrfPair() {
+  const page = await fetch(`${BASE}/signup`);
+  const html = await page.text();
+  const token = html.match(/name="csrf-token" content="([^"]+)"/)?.[1];
+  return { token, cookie: cookieHeader(page) };
+}
+
+async function signIn(emailToken, csrf) {
+  const response = await fetch(`${BASE}/signin`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: BASE,
+      "x-csrf-token": csrf.token,
+      cookie: csrf.cookie,
+    },
+    body: JSON.stringify({
+      email: emailToken === "user-token-2" ? "sam@example.com" : "pat@example.com",
+      password: "password12",
+    }),
+  });
+  assert.equal(response.status, 200);
+  return mergeCookies(csrf.cookie, cookieHeader(response));
 }
 
 before(async () => {
@@ -23,9 +78,50 @@ before(async () => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString("utf8");
-    if (req.url === "/auth/v1/user") {
+    const token = String(req.headers.authorization || "").replace(/^Bearer /, "");
+    if (req.url === "/auth/v1/user" && req.method === "GET") {
+      const user = usersByToken[token];
+      if (!user) {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ email: "pat@example.com", id: "user-1" }));
+      res.end(JSON.stringify(user));
+      return;
+    }
+    if (req.url?.startsWith("/auth/v1/token")) {
+      const payload = JSON.parse(body || "{}");
+      const access = payload.email === "sam@example.com" ? "user-token-2" : "user-token";
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        access_token: access,
+        user: usersByToken[access],
+      }));
+      return;
+    }
+    if (req.url?.startsWith("/auth/v1/signup")) {
+      signupCalls.push(JSON.parse(body || "{}"));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        access_token: "user-token",
+        user: usersByToken["user-token"],
+      }));
+      return;
+    }
+    if (req.url === "/auth/v1/verify") {
+      const payload = JSON.parse(body || "{}");
+      verifyCalls.push(payload);
+      if (payload.token_hash === "good-hash") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          access_token: "user-token",
+          user: usersByToken["user-token"],
+        }));
+        return;
+      }
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "invalid" }));
       return;
     }
     if (req.url === "/rest/v1/rpc/join_waitlist") {
@@ -33,8 +129,14 @@ before(async () => {
         auth: req.headers.authorization,
         body: JSON.parse(body || "{}"),
       });
+      const already = rpcCalls.filter((call) => call.auth === req.headers.authorization).length > 1;
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: rpcCalls.length > 1 ? "already_on_list" : "added" }));
+      res.end(JSON.stringify({ status: already ? "already_on_list" : "added" }));
+      return;
+    }
+    if (req.url === "/auth/v1/logout") {
+      res.writeHead(204);
+      res.end();
       return;
     }
     res.writeHead(404);
@@ -42,15 +144,28 @@ before(async () => {
   });
   await listen(auth, AUTH_PORT);
 
+  deleter = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    deleteCalls.push({
+      auth: req.headers.authorization,
+      body: Buffer.concat(chunks).toString("utf8"),
+    });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await listen(deleter, DELETE_PORT);
+
   app = spawn(process.execPath, ["server.js"], {
     cwd: ROOT,
     env: {
       ...process.env,
       PORT: String(APP_PORT),
       HOST: "127.0.0.1",
+      APP_BASE_URL: BASE,
       SUPABASE_URL: `http://127.0.0.1:${AUTH_PORT}`,
       SUPABASE_ANON_KEY: "anon",
-      ACCOUNT_DELETE_URL: "",
+      ACCOUNT_DELETE_URL: `http://127.0.0.1:${DELETE_PORT}/delete`,
       BILLING_ENABLED: "0",
     },
     stdio: "ignore",
@@ -71,50 +186,197 @@ before(async () => {
 after(() => {
   app?.kill("SIGTERM");
   auth?.close();
+  deleter?.close();
 });
 
 describe("server waitlist", () => {
   it("calls join_waitlist(p_product) as the signed-in user", async () => {
-    const session = await fetch(`${BASE}/api/session`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ access_token: "user-token" }),
-    });
-    assert.equal(session.status, 200);
-    const cookie = session.headers.get("set-cookie");
-    assert.match(cookie, /pe_session=/);
-
+    const csrf = await csrfPair();
+    const cookie = await signIn("user-token", csrf);
     const first = await fetch(`${BASE}/waitlist`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        "x-csrf-token": csrf.token,
+        cookie,
+      },
       body: JSON.stringify({ email: "should-not-be-used@example.com" }),
     });
     assert.equal(first.status, 200);
-    assert.equal((await first.json()).status, "added");
+    const firstBody = await first.json();
+    assert.equal(firstBody.ok, true);
+    assert.equal(firstBody.already, false);
     assert.equal(rpcCalls[0].auth, "Bearer user-token");
     assert.deepEqual(rpcCalls[0].body, { p_product: "ai-photo-enhanced" });
     assert.equal(rpcCalls[0].body.p_email, undefined);
 
     const second = await fetch(`${BASE}/waitlist`, {
       method: "POST",
-      headers: { cookie },
+      headers: {
+        Origin: BASE,
+        "x-csrf-token": csrf.token,
+        cookie,
+      },
     });
-    assert.equal((await second.json()).status, "already_on_list");
+    const secondBody = await second.json();
+    assert.equal(secondBody.ok, true);
+    assert.equal(secondBody.already, true);
   });
 
-  it("returns an honest error when account deletion is unavailable", async () => {
-    const session = await fetch(`${BASE}/api/session`, {
+  it("does not carry already-on-list state from one account to another", async () => {
+    const csrf = await csrfPair();
+    const firstCookie = await signIn("user-token", csrf);
+    await fetch(`${BASE}/waitlist`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ access_token: "user-token" }),
+      headers: { Origin: BASE, "x-csrf-token": csrf.token, cookie: firstCookie },
     });
-    const cookie = session.headers.get("set-cookie");
+    const secondCookie = await signIn("user-token-2", csrf);
+    const status = await fetch(`${BASE}/api/waitlist-status`, { headers: { cookie: secondCookie } });
+    const body = await status.json();
+    assert.equal(body.onList, false);
+    assert.equal(body.already, false);
+  });
+
+  it("rate-limits waitlist joins", async () => {
+    const csrf = await csrfPair();
+    const cookie = await signIn("user-token-2", csrf);
+    let lastStatus = 0;
+    for (let i = 0; i < 6; i += 1) {
+      const response = await fetch(`${BASE}/waitlist`, {
+        method: "POST",
+        headers: { Origin: BASE, "x-csrf-token": csrf.token, cookie },
+      });
+      lastStatus = response.status;
+    }
+    assert.equal(lastStatus, 429);
+  });
+});
+
+describe("signup and confirm", () => {
+  it("rejects signup without the age checkbox and never calls Supabase", async () => {
+    const before = signupCalls.length;
+    const csrf = await csrfPair();
+    const response = await fetch(`${BASE}/signup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        "x-csrf-token": csrf.token,
+        cookie: csrf.cookie,
+      },
+      body: JSON.stringify({ email: "new@example.com", password: "password12", ageConfirmed: false }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, "AGE_REQUIRED");
+    assert.equal(signupCalls.length, before);
+  });
+
+  it("signs up through the server when age, Origin, and CSRF are present", async () => {
+    const csrf = await csrfPair();
+    const response = await fetch(`${BASE}/signup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        "x-csrf-token": csrf.token,
+        cookie: csrf.cookie,
+      },
+      body: JSON.stringify({
+        email: "new@example.com",
+        password: "password12",
+        ageConfirmed: true,
+        intent: "waitlist",
+      }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.session, true);
+    assert.equal(signupCalls.at(-1).email, "new@example.com");
+  });
+
+  it("shows an honest error when auth confirm verify fails", async () => {
+    const failed = await fetch(`${BASE}/auth/confirm?token_hash=bad-hash&type=signup`);
+    const html = await failed.text();
+    assert.equal(failed.status, 400);
+    assert.match(html, /This link could not be confirmed/);
+    assert.doesNotMatch(html, /You're on the list for photo enhance/);
+
+    const ok = await fetch(`${BASE}/auth/confirm?token_hash=good-hash&type=signup`, { redirect: "manual" });
+    assert.equal(ok.status, 302);
+    assert.equal(ok.headers.get("location"), "/waitlist/confirmed");
+    assert.equal(verifyCalls.at(-1).token_hash, "good-hash");
+  });
+
+  it("sends recovery confirm to the reset page", async () => {
+    const response = await fetch(`${BASE}/auth/confirm?token_hash=good-hash&type=recovery`, { redirect: "manual" });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/reset-password");
+  });
+});
+
+describe("account delete security", () => {
+  it("returns 403 for a cross-origin delete and never reaches the backend", async () => {
+    const before = deleteCalls.length;
+    const csrf = await csrfPair();
+    const cookie = await signIn("user-token", csrf);
     const response = await fetch(`${BASE}/account/delete`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+        "x-csrf-token": csrf.token,
+        cookie,
+      },
       body: JSON.stringify({ confirm: "DELETE" }),
     });
-    assert.equal(response.status, 503);
-    assert.equal((await response.json()).error, "ACCOUNT_DELETE_UNAVAILABLE");
+    assert.equal(response.status, 403);
+    assert.equal(deleteCalls.length, before);
+  });
+
+  it("returns 403 for a missing or wrong CSRF token and never reaches the backend", async () => {
+    const before = deleteCalls.length;
+    const csrf = await csrfPair();
+    const cookie = await signIn("user-token", csrf);
+    const missing = await fetch(`${BASE}/account/delete`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        cookie,
+      },
+      body: JSON.stringify({ confirm: "DELETE" }),
+    });
+    assert.equal(missing.status, 403);
+    const wrong = await fetch(`${BASE}/account/delete`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        "x-csrf-token": "00000000-0000-4000-8000-000000000000",
+        cookie,
+      },
+      body: JSON.stringify({ confirm: "DELETE" }),
+    });
+    assert.equal(wrong.status, 403);
+    assert.equal(deleteCalls.length, before);
+  });
+
+  it("forwards a valid delete to the mocked backend", async () => {
+    const csrf = await csrfPair();
+    const cookie = await signIn("user-token", csrf);
+    const response = await fetch(`${BASE}/account/delete`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: BASE,
+        "x-csrf-token": csrf.token,
+        cookie,
+      },
+      body: JSON.stringify({ confirm: "  DELETE  " }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(deleteCalls.at(-1).auth, "Bearer user-token");
   });
 });

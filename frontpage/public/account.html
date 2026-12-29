@@ -17,6 +17,10 @@
       </a>
       <div class="header-actions">
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
+        <div class="header-auth" data-auth-user>
+          <a class="btn btn-ghost" href="/account"><span>Account</span></a>
+          <button class="btn btn-ghost" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
         <a class="btn btn-ghost" href="/"><span>Back to home</span></a>
       </div>
     </div>
@@ -25,6 +29,7 @@
     <section class="auth-card" aria-labelledby="account-title">
       <h1 id="account-title" class="auth-title">Account</h1>
       <p class="auth-sub waitlist-email" data-account-email></p>
+      <p><a href="/forgot-password">Forgot password?</a></p>
       <div class="alert alert-error" data-form-alert role="alert" hidden></div>
       <form class="form-stack" data-delete-form novalidate>
         <div class="field">

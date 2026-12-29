@@ -17,7 +17,13 @@
       </a>
       <div class="header-actions">
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" aria-pressed="false"></button>
-        <a class="btn btn-ghost" href="/signup?product=ai-photo-enhanced&amp;intent=waitlist"><span>Create account</span></a>
+        <div class="header-auth" data-auth-guest>
+          <a class="btn btn-ghost" href="/signup?product=ai-photo-enhanced&amp;intent=waitlist"><span>Create account</span></a>
+        </div>
+        <div class="header-auth" data-auth-user hidden>
+          <a class="btn btn-ghost" href="/account"><span>Account</span></a>
+          <button class="btn btn-ghost" type="button" data-sign-out><span>Sign out</span></button>
+        </div>
         <a class="btn btn-ghost" href="/"><span>Back to home</span></a>
       </div>
     </div>
@@ -47,6 +53,10 @@
         </div>
         <button class="btn btn-primary btn-full" type="submit"><span>Sign in</span></button>
       </form>
+      <div class="form-stack" data-join-waitlist hidden>
+        <p class="auth-sub">You're signed in. Join the waitlist when you're ready.</p>
+        <button class="btn btn-primary btn-full" type="button" data-join-waitlist-btn><span>Join the waitlist</span></button>
+      </div>
       <div class="oauth-slot" data-oauth-slot></div>
       <div class="auth-footer-note">
         <a href="/signup?product=ai-photo-enhanced&amp;intent=waitlist">Create a free account</a>

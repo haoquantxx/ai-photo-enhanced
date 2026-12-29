@@ -29,42 +29,10 @@ function setFieldError(input, errorEl, message) {
 
 function waitlistParams() {
   const params = new URLSearchParams(window.location.search);
-  const product = params.get("product") || PRODUCT;
-  const intent = params.get("intent") || "waitlist";
-  return { product, intent };
-}
-
-async function persistSession(adapter) {
-  const token = adapter.getAccessToken();
-  if (!token) return;
-  const response = await fetch("/api/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ access_token: token }),
-  });
-  if (!response.ok) {
-    const error = new Error("WAITLIST_NOT_OPEN");
-    error.code = "WAITLIST_NOT_OPEN";
-    throw error;
-  }
-}
-
-async function finishWaitlist(adapter) {
-  await persistSession(adapter);
-  try {
-    const response = await fetch("/waitlist", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    if (!response.ok) throw new Error("WAITLIST_NOT_OPEN");
-    const result = await response.json();
-    const state = result.status === "already_on_list" ? "already-on-list" : "new";
-    window.location.assign(`/waitlist/confirmed?product=${PRODUCT}&state=${state}`);
-  } catch {
-    window.location.assign(`/waitlist/confirmed?product=${PRODUCT}&state=not-open`);
-  }
+  return {
+    product: params.get("product") || PRODUCT,
+    intent: params.get("intent") || "",
+  };
 }
 
 function setBusy(form, busy) {
@@ -75,14 +43,31 @@ function setBusy(form, busy) {
   if (submit) submit.setAttribute("aria-busy", busy ? "true" : "false");
 }
 
+function showJoinWaitlist() {
+  const form = $("[data-auth-form]");
+  const panel = $("[data-join-waitlist]");
+  if (form) form.hidden = true;
+  if (panel) panel.hidden = false;
+}
+
+async function joinAndConfirm(adapter) {
+  try {
+    await adapter.joinWaitlist();
+    window.location.assign("/waitlist/confirmed");
+  } catch (error) {
+    if (error.code === "RATE_LIMITED") {
+      showAlert($("[data-form-alert]"), "Too many waitlist attempts. Try again later.");
+      return;
+    }
+    window.location.assign("/waitlist/confirmed");
+  }
+}
+
 async function bootAuthPage() {
   const page = document.body.getAttribute("data-page");
-  if (!page || page === "waitlist-confirmed" || page === "app") return;
+  if (!page || page === "waitlist-confirmed" || page === "account" || page === "check-email") return;
   const config = await loadConfig();
-  const adapter = createAuthAdapter({
-    config,
-    redirectTo: `${window.location.origin}/reset-password?${WAITLIST_QS}`,
-  });
+  const adapter = createAuthAdapter({ config });
 
   const closed = $("[data-auth-closed]");
   const form = $("[data-auth-form]");
@@ -96,33 +81,39 @@ async function bootAuthPage() {
     return;
   }
 
-  if (page === "signin" || page === "signup") {
+  const { intent } = waitlistParams();
+
+  if (page === "signin") {
     const user = await adapter.getUser();
-    if (user) {
-      await finishWaitlist(adapter);
+    if (user && intent === "waitlist") {
+      showJoinWaitlist();
+    } else if (user) {
+      window.location.replace("/account");
       return;
     }
   }
 
-  if (page === "signup") bindPasswordRules($("#signup-pw"), $("#signup-pw-rules"));
+  if (page === "signup") {
+    const user = await adapter.getUser();
+    if (user) {
+      window.location.replace(intent === "waitlist" ? "/signin?product=ai-photo-enhanced&intent=waitlist" : "/account");
+      return;
+    }
+    bindPasswordRules($("#signup-pw"), $("#signup-pw-rules"));
+  }
+
   if (page === "reset-password") {
     bindPasswordRules($("#reset-pw"), $("#reset-pw-rules"));
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const access = hash.get("access_token");
-    if (access) {
-      localStorage.setItem(
-        "photo-enhance-auth",
-        JSON.stringify({
-          access_token: access,
-          refresh_token: hash.get("refresh_token") || "",
-          user: { email: "pending" },
-        }),
-      );
-    } else if (!adapter.getAccessToken()) {
+    const user = await adapter.getUser();
+    if (!user) {
       $("[data-reset-form]")?.setAttribute("hidden", "");
       $("[data-reset-expired]")?.removeAttribute("hidden");
     }
   }
+
+  $("[data-join-waitlist-btn]")?.addEventListener("click", async () => {
+    await joinAndConfirm(adapter);
+  });
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -130,6 +121,7 @@ async function bootAuthPage() {
     showAlert(alertEl, "");
     const emailInput = form.querySelector('input[type="email"]');
     const passwordInput = form.querySelector('input[name="password"]');
+    const ageInput = form.querySelector('input[name="ageConfirmed"]');
     const email = emailInput ? emailInput.value.trim() : "";
     const password = passwordInput ? passwordInput.value : "";
 
@@ -141,6 +133,13 @@ async function bootAuthPage() {
     if (passwordInput && page !== "forgot-password") {
       if (!password) setFieldError(passwordInput, form.querySelector("[data-error-password]"), "Enter your password.");
       else setFieldError(passwordInput, form.querySelector("[data-error-password]"), "");
+    }
+    if (page === "signup") {
+      if (!ageInput?.checked) {
+        setFieldError(ageInput, form.querySelector("[data-error-age]"), "Confirm that you're 16 or older.");
+        return;
+      }
+      setFieldError(ageInput, form.querySelector("[data-error-age]"), "");
     }
     if (emailInput && (!email || !isEmail(email))) return;
     if (passwordInput && page !== "forgot-password" && !password) return;
@@ -154,14 +153,25 @@ async function bootAuthPage() {
     try {
       if (page === "signin") {
         await adapter.signIn({ email, password });
-        await finishWaitlist(adapter);
+        if (intent === "waitlist") {
+          showJoinWaitlist();
+        } else {
+          window.location.assign("/account");
+        }
       } else if (page === "signup") {
-        const result = await adapter.signUp({ email, password });
+        const result = await adapter.signUp({
+          email,
+          password,
+          ageConfirmed: true,
+          intent: intent === "waitlist" ? "waitlist" : "",
+        });
         if (result.needsVerification) {
           sessionStorage.setItem("photo-enhance-check-email", email);
           window.location.assign(`/check-email?flow=signup&${WAITLIST_QS}`);
+        } else if (intent === "waitlist") {
+          window.location.assign("/waitlist/confirmed");
         } else {
-          await finishWaitlist(adapter);
+          window.location.assign("/account");
         }
       } else if (page === "forgot-password") {
         await adapter.requestPasswordReset(email);
@@ -178,6 +188,8 @@ async function bootAuthPage() {
         showAlert(alertEl, "Too many attempts. Wait a moment and try again.");
       } else if (error.code === "ACCOUNT_EXISTS") {
         showAlert(alertEl, "An account with this email already exists. Sign in or reset your password.");
+      } else if (error.code === "AGE_REQUIRED") {
+        showAlert(alertEl, "Confirm that you're 16 or older.");
       } else if (page === "signin") {
         showAlert(alertEl, "Email or password didn't match.");
       } else if (page === "forgot-password") {
@@ -192,8 +204,7 @@ async function bootAuthPage() {
 }
 
 async function bootWaitlistPage() {
-  const page = document.body.getAttribute("data-page");
-  if (page !== "waitlist-confirmed" && page !== "app") return;
+  if (document.body.getAttribute("data-page") !== "waitlist-confirmed") return;
   const config = await loadConfig();
   const adapter = createAuthAdapter({ config });
   const user = await adapter.getUser();
@@ -202,43 +213,27 @@ async function bootWaitlistPage() {
     return;
   }
 
-  if (page === "app") {
-    window.location.replace(`/waitlist/confirmed?product=${PRODUCT}`);
-    return;
-  }
-
   document.querySelectorAll("[data-waitlist-email]").forEach((el) => {
     el.textContent = user.email;
   });
 
-  const params = new URLSearchParams(window.location.search);
-  let state = params.get("state") || "";
-  if (!state) {
-    try {
-      const response = await fetch("/waitlist", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!response.ok) throw new Error("WAITLIST_NOT_OPEN");
-      const result = await response.json();
-      state = result.status === "already_on_list" ? "already-on-list" : "new";
-    } catch {
-      state = "not-open";
-    }
+  let state = "join";
+  try {
+    const status = await adapter.waitlistStatus();
+    if (status?.onList && status?.already) state = "already-on-list";
+    else if (status?.onList) state = "new";
+    else state = "join";
+  } catch {
+    state = "not-open";
   }
 
   $("[data-wl-new]").hidden = state !== "new";
   $("[data-wl-already]").hidden = state !== "already-on-list";
+  $("[data-wl-join]").hidden = state !== "join";
   $("[data-wl-closed]").hidden = state !== "not-open";
 
-  document.querySelectorAll("[data-sign-out]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      await adapter.signOut();
-      await fetch("/api/session", { method: "DELETE" });
-      window.location.assign("/");
-    });
+  $("[data-join-waitlist-btn]")?.addEventListener("click", async () => {
+    await joinAndConfirm(adapter);
   });
 }
 
@@ -265,10 +260,11 @@ async function bootAccountPage() {
       return;
     }
     try {
+      const token = document.querySelector('meta[name="csrf-token"]')?.content || "";
       const response = await fetch("/account/delete", {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-csrf-token": token },
         body: JSON.stringify({ confirm: "DELETE" }),
       });
       if (!response.ok) {
@@ -276,17 +272,10 @@ async function bootAccountPage() {
         return;
       }
       await adapter.signOut();
-      await fetch("/api/session", { method: "DELETE" });
       window.location.assign("/");
     } catch {
       showAlert(alertEl, "Account deletion isn't available yet.");
     }
-  });
-
-  $("[data-sign-out]")?.addEventListener("click", async () => {
-    await adapter.signOut();
-    await fetch("/api/session", { method: "DELETE" });
-    window.location.assign("/");
   });
 }
 
@@ -297,16 +286,7 @@ async function bootCheckEmail() {
   if (target && email) target.textContent = email;
 }
 
-async function bootVerifyEmail() {
-  if (document.body.getAttribute("data-page") !== "verify-email") return;
-  const config = await loadConfig();
-  const adapter = createAuthAdapter({ config });
-  const user = await adapter.getUser();
-  if (user) await finishWaitlist(adapter);
-}
-
 bootAuthPage();
 bootWaitlistPage();
 bootAccountPage();
 bootCheckEmail();
-bootVerifyEmail();
