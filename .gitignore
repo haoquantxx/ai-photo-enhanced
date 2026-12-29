@@ -58,3 +58,11 @@ venv/
 __pycache__/
 .build/
 *.app/
+
+# Public waitlist front page assets
+!frontpage/public/**/*.jpg
+!frontpage/public/**/*.jpeg
+!frontpage/public/**/*.png
+!frontpage/public/**/*.webp
+!frontpage/public/**/*.ico
+!frontpage/public/**/*.svg
