@@ -161,6 +161,88 @@ describe("pages", () => {
     const response = await fetch(`${BASE}/app.html`);
     assert.equal(response.status, 404);
   });
+
+  it("keeps the header no wider than a 390px viewport", async () => {
+    const debugPort = 4197;
+    const profile = `/tmp/photo-enhance-header-chrome-${process.pid}`;
+    const chromeBin = process.env.CHROME_PATH || "/opt/google/chrome/chrome";
+    const chrome = spawn(chromeBin, [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      `--user-data-dir=${profile}`,
+      `--remote-debugging-port=${debugPort}`,
+      "--window-size=390,844",
+      "about:blank",
+    ], { stdio: "ignore" });
+    try {
+      let pageTab = null;
+      for (let i = 0; i < 50; i += 1) {
+        try {
+          const tabs = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((r) => r.json());
+          pageTab = tabs.find((tab) => tab.type === "page" && tab.webSocketDebuggerUrl);
+          if (pageTab) break;
+        } catch {
+          // retry
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      assert.ok(pageTab?.webSocketDebuggerUrl, "chrome debug target");
+      const ws = new WebSocket(pageTab.webSocketDebuggerUrl);
+      let nextId = 0;
+      const pending = new Map();
+      ws.addEventListener("message", (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.id && pending.has(msg.id)) {
+          pending.get(msg.id)(msg);
+          pending.delete(msg.id);
+        }
+      });
+      await new Promise((resolve, reject) => {
+        ws.addEventListener("open", resolve);
+        ws.addEventListener("error", reject);
+      });
+      const send = (method, params = {}) => new Promise((resolve) => {
+        const id = ++nextId;
+        pending.set(id, resolve);
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+      await send("Page.enable");
+      await send("Runtime.enable");
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      await send("Page.navigate", { url: `${BASE}/` });
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const evaluated = await send("Runtime.evaluate", {
+        expression: `(() => {
+          const header = document.querySelector(".site-header");
+          const menu = document.querySelector("[data-menu-toggle]");
+          const box = menu.getBoundingClientRect();
+          return {
+            viewport: window.innerWidth,
+            headerScrollWidth: header.scrollWidth,
+            documentScrollWidth: document.documentElement.scrollWidth,
+            menuRight: box.right,
+            menuLeft: box.left,
+          };
+        })()`,
+        returnByValue: true,
+      });
+      const metrics = evaluated.result.result.value;
+      assert.equal(metrics.viewport, 390);
+      assert.ok(metrics.headerScrollWidth <= metrics.viewport, `header scrollWidth ${metrics.headerScrollWidth} > ${metrics.viewport}`);
+      assert.ok(metrics.documentScrollWidth <= metrics.viewport, `document scrollWidth ${metrics.documentScrollWidth} > ${metrics.viewport}`);
+      assert.ok(metrics.menuLeft >= 0 && metrics.menuRight <= metrics.viewport, `menu clipped: ${metrics.menuLeft}-${metrics.menuRight}`);
+      ws.close();
+    } finally {
+      chrome.kill("SIGTERM");
+    }
+  });
 });
 
 describe("copy file", () => {

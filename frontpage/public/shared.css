@@ -439,6 +439,8 @@ button { cursor: pointer; }
   justify-content: space-between;
   gap: 16px;
   min-height: var(--header-h);
+  min-width: 0;
+  max-width: 100%;
 }
 .brand-lockup {
   display: inline-flex;
@@ -493,12 +495,14 @@ button { cursor: pointer; }
   align-items: center;
   gap: 10px;
   flex: none;
+  min-width: 0;
 }
 .header-auth {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+.theme-toggle-in-menu { display: none; }
 .header-auth[hidden] { display: none; }
 .menu-toggle {
   display: none;
@@ -1346,8 +1350,13 @@ button { cursor: pointer; }
     border-bottom: 1px solid var(--line);
     z-index: 90;
   }
+  .header-actions > .theme-toggle-in-header { display: none; }
+  .header-nav.is-open .theme-toggle-in-menu { display: inline-flex; }
   .menu-toggle { display: inline-flex; }
-  .site-header { position: sticky; }
+  .site-header { position: sticky; max-width: 100%; }
+  .header-inner { width: 100%; }
+  .brand-lockup { min-width: 0; flex: 0 1 auto; }
+  .brand-lockup-img { max-width: min(118px, 32vw); }
   .section { padding: 52px 0; }
   .hero { padding: 44px 0 56px; }
   .hub-grid { grid-template-columns: 1fr; }
@@ -1355,15 +1364,17 @@ button { cursor: pointer; }
 }
 
 @media (max-width: 540px) {
-  .container { padding: 0 16px; }
-  .header-inner { gap: 8px; }
+  .container { padding: 0 12px; }
+  .header-inner { gap: 6px; }
   .brand-lockup { gap: 7px; }
-  .brand-lockup-img { height: 20px; max-width: 118px; object-fit: contain; object-position: left center; }
+  .brand-lockup-img { height: 20px; max-width: 108px; object-fit: contain; object-position: left center; }
   .brand-wordmark { font-size: 14px; }
   .brand-mark { width: 22px; height: 22px; }
   .header-actions { gap: 4px; }
+  .header-auth { gap: 2px; }
   .theme-toggle { width: 34px; height: 34px; flex: none; }
-  .header-actions .btn { padding: 0 10px; min-height: 36px; font-size: 12.5px; }
+  .menu-toggle { width: 36px; height: 36px; flex: none; }
+  .header-actions .btn { padding: 0 8px; min-height: 36px; font-size: 12.5px; }
   .header-actions .btn-ghost { padding: 0 6px; }
   .hero-title { font-size: 31px; }
   .hero-cta-row { width: 100%; }
